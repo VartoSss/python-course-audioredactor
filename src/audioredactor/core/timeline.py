@@ -7,7 +7,9 @@ from ..audio import Fragment as Fragment
 from .commands import (
     AddCommand,
     Command,
+    CropCommand,
     RemoveCommand,
+    SplitCommand,
 )
 from ..errors import AudioEditError
 
@@ -63,3 +65,11 @@ class Timeline:
             raise AudioEditError("Нет изменений для отмены.")
         self._history[-1].undo(self._fragments)
         self._history.pop()
+
+
+    def crop(self, fragment_id: int, start_ms: int, end_ms: int) -> None:
+        self._execute(CropCommand(self.get(fragment_id), start_ms, end_ms))
+
+
+    def split(self, fragment_id: int, at_ms: int) -> None:
+        self._execute(SplitCommand(self.get(fragment_id), at_ms, self._ids))
