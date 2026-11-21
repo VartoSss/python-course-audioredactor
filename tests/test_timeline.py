@@ -71,6 +71,41 @@ def test_fade_changes_the_correct_end(fade_in: bool) -> None:
     assert result.duration_ms == sound.duration_ms
 
 
+def test_crop_reverse_repeat_and_speed() -> None:
+    timeline = Timeline()
+    source = Audio.from_pcm(
+        tone().pcm + tone(-12_000).pcm, channels=1, frame_rate=8_000, sample_width=2
+    )
+    fragment = timeline.add("тон", source)
+    timeline.crop(fragment.id, 100, 300)
+    timeline.reverse(fragment.id)
+    result = timeline.get(fragment.id).audio
+    negative = (-12_000).to_bytes(2, "little", signed=True)
+    positive = (12_000).to_bytes(2, "little", signed=True)
+    assert result.pcm == negative * 400 + positive * 1_200
+
+    timeline.repeat(fragment.id, 3)
+    assert timeline.get(fragment.id).duration_ms == 600
+    timeline.change_speed(fragment.id, 2)
+    assert timeline.get(fragment.id).duration_ms == 300
+
+
+def test_stereo_reverse_preserves_channels_and_can_be_undone() -> None:
+    timeline = Timeline()
+    frames = [pack("<hh", 1, -10), pack("<hh", 2, -20), pack("<hh", 3, -30)]
+    source = Audio.from_pcm(b"".join(frames), channels=2, frame_rate=1_000, sample_width=2)
+    fragment = timeline.add("стерео", source)
+
+    timeline.reverse(fragment.id)
+    result = timeline.get(fragment.id).audio
+    assert result.pcm == b"".join(reversed(frames))
+    assert result.channels == source.channels
+    assert result.duration_ms == source.duration_ms
+
+    timeline.undo()
+    assert timeline.get(fragment.id).audio.pcm == source.pcm
+
+
 def test_failed_change_does_not_create_undo_step() -> None:
     timeline = Timeline()
     fragment = timeline.add("тон", tone())
@@ -104,10 +139,23 @@ def test_undo_restores_middle_fragment_after_split_and_remove() -> None:
     assert timeline.get(middle.id) is middle
 
 
-def test_remove_and_undo() -> None:
+def test_failed_effect_execution_does_not_create_undo_step() -> None:
+    timeline = Timeline()
+    fragment = timeline.add("короткий", tone().slice_ms(end=1))
+    with pytest.raises(AudioEditError, match="пустой фрагмент"):
+        timeline.change_speed(fragment.id, 4)
+    assert timeline.get(fragment.id) is fragment
+    timeline.undo()
+    assert not timeline.can_undo
+
+
+def test_history_is_bounded() -> None:
     timeline = Timeline()
     fragment = timeline.add("тон", tone())
-    timeline.remove(fragment.id)
-    assert tuple(timeline) == ()
-    timeline.undo()
+    for _ in range(UNDO_LIMIT):
+        timeline.reverse(fragment.id)
+    for _ in range(UNDO_LIMIT):
+        timeline.undo()
     assert tuple(timeline) == (fragment,)
+    with pytest.raises(AudioEditError, match="отмены"):
+        timeline.undo()

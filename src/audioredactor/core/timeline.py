@@ -6,12 +6,15 @@ from ..audio import Audio, load_audio
 from ..audio import Fragment as Fragment
 from .commands import (
     AddCommand,
+    ChangeSpeedCommand,
     ChangeVolumeCommand,
     Command,
     CropCommand,
     FadeInCommand,
     FadeOutCommand,
     RemoveCommand,
+    RepeatCommand,
+    ReverseCommand,
     SplitCommand,
 )
 from ..errors import AudioEditError
@@ -79,6 +82,14 @@ class Timeline:
     def crop(self, fragment_id: int, start_ms: int, end_ms: int) -> None:
         self._execute(CropCommand(self.get(fragment_id), start_ms, end_ms))
 
+    def reverse(self, fragment_id: int) -> None:
+        self._execute(ReverseCommand(self.get(fragment_id)))
 
     def split(self, fragment_id: int, at_ms: int) -> None:
         self._execute(SplitCommand(self.get(fragment_id), at_ms, self._ids))
+
+    def repeat(self, fragment_id: int, times: int) -> None:
+        self._execute(RepeatCommand(self.get(fragment_id), times))
+
+    def change_speed(self, fragment_id: int, multiplier: float) -> None:
+        self._execute(ChangeSpeedCommand(self.get(fragment_id), multiplier))
