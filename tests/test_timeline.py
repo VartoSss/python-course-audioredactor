@@ -22,6 +22,26 @@ def rms(audio: Audio) -> float:
     return sqrt(sum(sample ** 2 for sample in samples) / len(samples))
 
 
+def test_undo_restores_audio_and_fragment_order() -> None:
+    timeline = Timeline()
+    sound = tone()
+    first = timeline.add("один", sound)
+    second = timeline.add("два", tone(8000))
+    timeline.change_volume(first.id, -6)
+    assert rms(timeline.get(first.id).audio) < rms(sound)
+    timeline.remove(first.id)
+    assert tuple(timeline) == (second,)
+
+    timeline.undo()
+    assert [item.id for item in timeline] == [first.id, second.id]
+    timeline.undo()
+    assert timeline.get(first.id).audio.pcm == sound.pcm
+    timeline.undo()
+    timeline.undo()
+    assert not timeline.can_undo
+    assert tuple(timeline) == ()
+
+
 def test_split_inserts_next_to_original_and_can_be_undone() -> None:
     timeline = Timeline()
     first = timeline.add("один", tone())
@@ -34,6 +54,54 @@ def test_split_inserts_next_to_original_and_can_be_undone() -> None:
     assert left.audio.pcm + right.audio.pcm == first.audio.pcm
     timeline.undo()
     assert tuple(timeline) == (first, second)
+
+
+@pytest.mark.parametrize("fade_in", [True, False])
+def test_fade_changes_the_correct_end(fade_in: bool) -> None:
+    timeline = Timeline()
+    sound = tone()
+    fragment = timeline.add("тон", sound)
+    timeline.fade(fragment.id, 80, fade_in=fade_in)
+
+    result = timeline.get(fragment.id).audio
+    start, end = result.slice_ms(end=10), result.slice_ms(start=240)
+    faded, untouched = (start, end) if fade_in else (end, start)
+    assert rms(faded) < rms(sound) / 4
+    assert rms(untouched) == rms(sound)
+    assert result.duration_ms == sound.duration_ms
+
+
+def test_failed_change_does_not_create_undo_step() -> None:
+    timeline = Timeline()
+    fragment = timeline.add("тон", tone())
+    with pytest.raises(AudioEditError):
+        timeline.crop(fragment.id, 200, 50)
+    with pytest.raises(AudioEditError):
+        timeline.fade(fragment.id, 251, fade_in=False)
+    with pytest.raises(AudioEditError):
+        timeline.remove(999)
+    assert timeline.get(fragment.id) is fragment
+    timeline.undo()
+    assert not timeline.can_undo
+
+
+def test_undo_restores_middle_fragment_after_split_and_remove() -> None:
+    timeline = Timeline()
+    first = timeline.add("один", tone())
+    middle = timeline.add("два", tone(15000))
+    last = timeline.add("три", tone())
+    timeline.change_volume(middle.id, 20)
+    edited = timeline.get(middle.id)
+    timeline.split(middle.id, 120)
+    right = tuple(timeline)[2]
+    timeline.remove(right.id)
+
+    timeline.undo()
+    assert tuple(timeline)[2] is right
+    timeline.undo()
+    assert tuple(timeline) == (first, edited, last)
+    timeline.undo()
+    assert timeline.get(middle.id) is middle
 
 
 def test_remove_and_undo() -> None:

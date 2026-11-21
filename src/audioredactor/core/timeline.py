@@ -6,8 +6,11 @@ from ..audio import Audio, load_audio
 from ..audio import Fragment as Fragment
 from .commands import (
     AddCommand,
+    ChangeVolumeCommand,
     Command,
     CropCommand,
+    FadeInCommand,
+    FadeOutCommand,
     RemoveCommand,
     SplitCommand,
 )
@@ -66,6 +69,12 @@ class Timeline:
         self._history[-1].undo(self._fragments)
         self._history.pop()
 
+    def change_volume(self, fragment_id: int, db: float) -> None:
+        self._execute(ChangeVolumeCommand(self.get(fragment_id), db))
+
+    def fade(self, fragment_id: int, duration_ms: int, *, fade_in: bool) -> None:
+        command = FadeInCommand if fade_in else FadeOutCommand
+        self._execute(command(self.get(fragment_id), duration_ms))
 
     def crop(self, fragment_id: int, start_ms: int, end_ms: int) -> None:
         self._execute(CropCommand(self.get(fragment_id), start_ms, end_ms))
