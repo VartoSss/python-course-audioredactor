@@ -4,14 +4,21 @@ from pathlib import Path
 
 from ..audio import Audio, load_audio
 from ..audio import Fragment as Fragment
+from .commands import (
+    AddCommand,
+    Command,
+    RemoveCommand,
+)
 from ..errors import AudioEditError
 
 
+UNDO_LIMIT = 30
 
 
 class Timeline:
     def __init__(self) -> None:
         self._fragments: dict[int, Fragment] = {}
+        self._history: list[Command] = []
         self._ids = count(1)
 
     def __iter__(self) -> Iterator[Fragment]:
@@ -20,11 +27,21 @@ class Timeline:
     def __len__(self) -> int:
         return len(self._fragments)
 
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._history)
+
     def get(self, fragment_id: int) -> Fragment:
         try:
             return self._fragments[fragment_id]
         except KeyError as error:
             raise AudioEditError("Выбранный фрагмент отсутствует на таймлайне.") from error
+
+    def _execute(self, command: Command) -> None:
+        command.execute(self._fragments)
+        self._history.append(command)
+        if len(self._history) > UNDO_LIMIT:
+            del self._history[0]
 
     def add_file(self, path: Path) -> Fragment:
         return self.add(path.stem, load_audio(path))
@@ -35,8 +52,14 @@ class Timeline:
         if audio.channels not in (1, 2):
             raise AudioEditError("Поддерживаются моно- и стереофайлы.")
         fragment = Fragment(next(self._ids), name, audio)
-        self._fragments[fragment.id] = fragment
+        self._execute(AddCommand(fragment))
         return fragment
 
     def remove(self, fragment_id: int) -> None:
-        del self._fragments[self.get(fragment_id).id]
+        self._execute(RemoveCommand(self.get(fragment_id)))
+
+    def undo(self) -> None:
+        if not self._history:
+            raise AudioEditError("Нет изменений для отмены.")
+        self._history[-1].undo(self._fragments)
+        self._history.pop()
