@@ -1,6 +1,8 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from shutil import which
+from tempfile import TemporaryDirectory
 
 from pydub import AudioSegment
 from pydub.exceptions import CouldntDecodeError, CouldntEncodeError
@@ -92,3 +94,29 @@ def load_audio(path: Path) -> Audio:
     except (OSError, CouldntDecodeError, ValueError) as error:
         raise AudioEditError(f"Не удалось прочитать «{path.name}». Проверьте файл.") from error
     return Audio(audio)
+
+
+def _join(fragments: Iterable[Audio]) -> AudioSegment:
+    segments = tuple(audio._segment for audio in fragments)
+    if not segments:
+        raise AudioEditError("Добавьте хотя бы один фрагмент на таймлайн.")
+
+    frame_rate = max(segment.frame_rate for segment in segments)
+    channels = max(segment.channels for segment in segments)
+    sample_width = max(segment.sample_width for segment in segments)
+    data = b"".join(
+        segment.set_channels(channels).set_frame_rate(frame_rate)
+        .set_sample_width(sample_width).raw_data
+        for segment in segments
+    )
+    return AudioSegment(
+        data=data, sample_width=sample_width, frame_rate=frame_rate, channels=channels
+    )
+
+
+def write_preview(path: Path, fragments: Iterable[Audio]) -> float:
+    audio = _join(fragments).set_frame_rate(44_100).set_sample_width(2)
+    with path.open("w+b") as output:
+        audio.export(output, format="wav")
+    seconds: float = audio.frame_count() / audio.frame_rate
+    return seconds

@@ -93,3 +93,7 @@ class Timeline:
 
     def change_speed(self, fragment_id: int, multiplier: float) -> None:
         self._execute(ChangeSpeedCommand(self.get(fragment_id), multiplier))
+
+    def audio_segments(self) -> Iterator[Audio]:
+        for fragment in self:
+            yield fragment.audio
