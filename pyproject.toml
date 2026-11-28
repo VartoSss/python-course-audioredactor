@@ -16,6 +16,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["mypy>=1.13", "pytest>=8"]
 
+[project.gui-scripts]
+audioredactor = "audioredactor.ui.gui:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
