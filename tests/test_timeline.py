@@ -1,3 +1,4 @@
+import sys
 import wave
 from math import sqrt
 from pathlib import Path
@@ -5,6 +6,7 @@ from struct import iter_unpack, pack
 
 import pytest
 
+from audioredactor.audio import mp3_available, write_audio
 from audioredactor.core import Audio, Timeline
 from audioredactor.core.timeline import UNDO_LIMIT
 from audioredactor.errors import AudioEditError
@@ -159,3 +161,37 @@ def test_history_is_bounded() -> None:
     assert tuple(timeline) == (fragment,)
     with pytest.raises(AudioEditError, match="отмены"):
         timeline.undo()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Экспорт пока доступен только в Windows")
+def test_export_joins_wav_in_timeline_order(tmp_path: Path) -> None:
+    timeline = Timeline()
+    first, second = tone(), tone(-8_000, rate=16_000, channels=2)
+    source = tmp_path / "один.WAV"
+    write_audio(source, (first,))
+    timeline.add_file(source)
+    timeline.add("два", second)
+    destination = tmp_path / "результат.wav"
+    timeline.export(destination)
+
+    with wave.open(str(destination), "rb") as output:
+        assert (output.getframerate(), output.getnchannels(), output.getsampwidth()) == (16_000, 2, 2)
+        frames = output.readframes(output.getnframes())
+    assert frames.endswith(second.pcm)
+    prefix = frames[:-len(second.pcm)]
+    assert abs(len(prefix) // 4 - 4000) <= 1
+    assert all(sample == 12_000 for (sample,) in iter_unpack("<h", prefix))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Экспорт пока доступен только в Windows")
+def test_invalid_inputs(tmp_path: Path) -> None:
+    timeline = Timeline()
+    with pytest.raises(AudioEditError, match="хотя бы один"):
+        timeline.export(tmp_path / "empty.wav")
+    with pytest.raises(AudioEditError, match="расширением"):
+        timeline.add_file(tmp_path / "notes.txt")
+    with pytest.raises(AudioEditError, match="прочитать"):
+        timeline.add_file(tmp_path / "missing.wav")
+    with pytest.raises(AudioEditError, match="нет звука"):
+        timeline.add("пустой", tone().slice_ms(end=0))
+    assert not timeline.can_undo

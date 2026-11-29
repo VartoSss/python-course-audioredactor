@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from itertools import count
 from pathlib import Path
 
-from ..audio import Audio, load_audio
+from ..audio import Audio, load_audio, write_audio
 from ..audio import Fragment as Fragment
 from .commands import (
     AddCommand,
@@ -97,3 +97,6 @@ class Timeline:
     def audio_segments(self) -> Iterator[Audio]:
         for fragment in self:
             yield fragment.audio
+
+    def export(self, path: Path) -> None:
+        write_audio(path, self.audio_segments())

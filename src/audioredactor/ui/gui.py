@@ -15,14 +15,18 @@ class Toolbar(ttk.Frame):
         *,
         on_add: Callable[[], None],
         on_undo: Callable[[], None],
+        on_export: Callable[[], None],
     ) -> None:
         super().__init__(parent)
         ttk.Button(self, text="Добавить аудио…", command=on_add).pack(side="left")
         self._undo_button = ttk.Button(self, text="Отменить", command=on_undo)
         self._undo_button.pack(side="left", padx=8)
+        self._export_button = ttk.Button(self, text="Экспорт…", command=on_export)
+        self._export_button.pack(side="right")
 
     def set_controls(self, *, can_undo: bool, has_fragments: bool) -> None:
         self._undo_button.configure(state="normal" if can_undo else "disabled")
+        self._export_button.configure(state="normal" if has_fragments else "disabled")
 
 
 class GraphicalInterface:
@@ -37,7 +41,7 @@ class GraphicalInterface:
         panel.pack(fill="both", expand=True)
 
         self._toolbar = Toolbar(
-            panel, on_add=self._add, on_undo=self._undo
+            panel, on_add=self._add, on_undo=self._undo, on_export=self._export
         )
         self._toolbar.pack(fill="x", pady=(0, 12))
 
@@ -101,6 +105,19 @@ class GraphicalInterface:
                 self._show_error(error)
             else:
                 self._refresh(fragment.id)
+
+    def _export(self) -> None:
+        path = filedialog.asksaveasfilename(
+            parent=self.window, title="Экспорт таймлайна", defaultextension=".wav",
+            filetypes=[("WAV", "*.wav")],
+        )
+        if path:
+            try:
+                self.timeline.export(Path(path))
+            except AudioEditError as error:
+                self._show_error(error)
+            else:
+                self.status.set(f"Сохранено в «{Path(path).name}»")
 
     def _close(self) -> None:
         self._playback_panel.stop()
