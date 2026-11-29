@@ -123,14 +123,13 @@ def write_preview(path: Path, fragments: Iterable[Audio]) -> float:
 
 
 def write_audio(path: Path, fragments: Iterable[Audio]) -> None:
-    if path.suffix.lower() != ".wav":
-        raise AudioEditError("Для экспорта выберите файл WAV.")
+    fmt = _audio_format(path)
     combined = _join(fragments)
     try:
         with TemporaryDirectory(dir=path.parent, prefix=".audio-export-") as directory:
             temporary = Path(directory) / path.name
             with temporary.open("w+b") as output:
-                combined.export(output, format="wav")
+                combined.export(output, format=fmt)
             temporary.replace(path)
     except (OSError, CouldntEncodeError, ValueError) as error:
         raise AudioEditError(

@@ -109,7 +109,7 @@ class GraphicalInterface:
     def _export(self) -> None:
         path = filedialog.asksaveasfilename(
             parent=self.window, title="Экспорт таймлайна", defaultextension=".wav",
-            filetypes=[("WAV", "*.wav")],
+            filetypes=[("WAV", "*.wav"), ("MP3", "*.mp3")],
         )
         if path:
             try:

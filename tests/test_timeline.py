@@ -208,3 +208,14 @@ def test_invalid_inputs(tmp_path: Path) -> None:
     with pytest.raises(AudioEditError, match="нет звука"):
         timeline.add("пустой", tone().slice_ms(end=0))
     assert not timeline.can_undo
+
+
+@pytest.mark.skipif(not mp3_available(), reason="FFmpeg недоступен")
+def test_mp3_round_trip(tmp_path: Path) -> None:
+    timeline = Timeline()
+    timeline.add("тон", tone())
+    destination = tmp_path / "результат.mp3"
+    timeline.export(destination)
+    result = Timeline().add_file(destination)
+    assert abs(result.duration_ms - 250) <= 150
+    assert rms(result.audio) > 1000
