@@ -1,4 +1,3 @@
-import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -124,13 +123,16 @@ def write_preview(path: Path, fragments: Iterable[Audio]) -> float:
 
 
 def write_audio(path: Path, fragments: Iterable[Audio]) -> None:
-    if sys.platform != "win32":
-        raise AudioEditError("Экспорт доступен только в Windows.")
     if path.suffix.lower() != ".wav":
         raise AudioEditError("Для экспорта выберите файл WAV.")
     combined = _join(fragments)
     try:
-        with path.open("w+b") as output:
-            combined.export(output, format="wav")
-    except (OSError, ValueError) as error:
-        raise AudioEditError("Не удалось сохранить файл WAV.") from error
+        with TemporaryDirectory(dir=path.parent, prefix=".audio-export-") as directory:
+            temporary = Path(directory) / path.name
+            with temporary.open("w+b") as output:
+                combined.export(output, format="wav")
+            temporary.replace(path)
+    except (OSError, CouldntEncodeError, ValueError) as error:
+        raise AudioEditError(
+            f"Не удалось сохранить «{path.name}». Проверьте путь и доступное место."
+        ) from error

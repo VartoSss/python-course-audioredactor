@@ -1,4 +1,3 @@
-import sys
 import wave
 from math import sqrt
 from pathlib import Path
@@ -163,7 +162,6 @@ def test_history_is_bounded() -> None:
         timeline.undo()
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Экспорт пока доступен только в Windows")
 def test_export_joins_wav_in_timeline_order(tmp_path: Path) -> None:
     timeline = Timeline()
     first, second = tone(), tone(-8_000, rate=16_000, channels=2)
@@ -183,7 +181,22 @@ def test_export_joins_wav_in_timeline_order(tmp_path: Path) -> None:
     assert all(sample == 12_000 for (sample,) in iter_unpack("<h", prefix))
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Экспорт пока доступен только в Windows")
+def test_failed_export_keeps_existing_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(self: Path, target: Path) -> None:
+        raise OSError("test")
+
+    timeline = Timeline()
+    timeline.add("тон", tone())
+    destination = tmp_path / "existing.wav"
+    destination.write_bytes(b"original")
+    monkeypatch.setattr(Path, "replace", fail)
+
+    with pytest.raises(AudioEditError, match="сохранить"):
+        timeline.export(destination)
+    assert destination.read_bytes() == b"original"
+    assert list(tmp_path.iterdir()) == [destination]
+
+
 def test_invalid_inputs(tmp_path: Path) -> None:
     timeline = Timeline()
     with pytest.raises(AudioEditError, match="хотя бы один"):
