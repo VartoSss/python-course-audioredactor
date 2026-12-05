@@ -16,8 +16,6 @@ class GraphicalInterface:
         self.window = window
         self.timeline = Timeline()
         self.window.title("AudioRedactor")
-        self.window.geometry("720x520")
-        self.window.minsize(620, 430)
 
         panel = ttk.Frame(window, padding=16)
         panel.pack(fill="both", expand=True)
@@ -51,6 +49,8 @@ class GraphicalInterface:
         ttk.Label(panel, textvariable=self.status).pack(anchor="w")
         window.bind("<Control-z>", lambda _: self._undo() if self.timeline.can_undo else None)
         self._update_buttons()
+        window.update_idletasks()
+        window.minsize(panel.winfo_reqwidth(), panel.winfo_reqheight())
 
     def _update_buttons(self) -> None:
         has_fragments = bool(len(self.timeline))
